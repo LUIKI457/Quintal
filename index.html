@@ -95,12 +95,12 @@ button.pk{background:linear-gradient(180deg,#ff946f,var(--papaya));color:#fff;te
 const SB_URL='https://rpisoqnlqtjmydsuhnri.supabase.co', SB_KEY='sb_publishable_bXUYvHfK66cdF5BBfkpZ2g_G1ugSJ2M';
 const $=s=>document.querySelector(s), cv=$('#c'), g=cv.getContext('2d');
 let W_,H_;const rs=()=>{W_=cv.width=innerWidth;H_=cv.height=innerHeight};rs();onresize=rs;
-const GAMES={sumo:['🧊','Sumô Torto','Todo mundo escorrega. Empurre os amigos pra fora.'],floor:['🔥','Piso Racha','O chão racha e some. Fique de pé por último.'],chef:['🧠','Siga a Ordem','Memorize as cores e repita. Errou, caiu.']};
+const GAMES={sumo:['🧊','Sumô Torto','Todo mundo escorrega. Empurre os amigos pra fora.'],floor:['🔥','Piso Racha','O chão racha e some. Fique de pé por último.'],chef:['🧠','Memória Maluca','A sequência fica mais rápida a cada rodada. Errou, caiu.']};
 const AV=['🦜','🐊','🐸','🦥','🐒','🦩','🐢','🐙','🦦','🐷'], COL=['#ff7a59','#ffc93c','#7bd389','#6ec6ff','#c792ea','#ff9ecd'];
 const PC=['#ff4d6d','#4cc9f0','#ffc93c','#7bd389'];
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
 const me=Math.random().toString(36).slice(2,8);
-let sb,ch,room,name,host=false,hostId='',N={},P={},IN={},Wn={},ac=null;
+let sb,ch,room,name,host=false,hostId='',N={},P={},IN={},Wn={},ac=null,connecting=false;
 let S={ph:'lobby',g:'sumo',R:300,T:'',msg:'',w:{},p:{}};
 let H={ph:'lobby',g:'sumo',R:300,T:[],TT:[],seq:[],round:0,ok:[],dl:0,nx:0,t:0,endAt:0,msg:''};
 let CH={seq:[],i:0,in:false};
@@ -111,16 +111,17 @@ $('#nm').value=localStorage.nm||'';$('#rm').value=(location.hash||'').slice(1).t
 $('#new').onclick=()=>{$('#rm').value=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');start()};
 $('#join').onclick=start;
 function start(){
+  if(connecting||ch)return;connecting=true;
   name=$('#nm').value.trim()||'Anônimo';room=$('#rm').value.trim().toUpperCase();
-  if(room.length<3){$('#err').textContent='Digite o código da sala ou crie uma.';return}
+  if(room.length<3){connecting=false;$('#err').textContent='Digite o código da sala ou crie uma.';return}
   try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
   localStorage.nm=name;location.hash=room;
-  try{sb=supabase.createClient(SB_URL,SB_KEY,{realtime:{params:{eventsPerSecond:40}}})}catch(e){$('#err').textContent='Não conectou. Abra o jogo pelo link publicado (GitHub Pages), não pela prévia do chat.';return}
+  try{sb=supabase.createClient(SB_URL,SB_KEY,{realtime:{params:{eventsPerSecond:40}}})}catch(e){connecting=false;$('#err').textContent='Não conectou. Abra o jogo pelo link publicado (GitHub Pages), não pela prévia do chat.';return}
   ch=sb.channel('qt-'+room,{config:{broadcast:{self:false},presence:{key:me}}});
   ['S','show','ok','bad','in'].forEach(ev=>ch.on('broadcast',{event:ev},({payload})=>on(ev,payload)));
   ch.on('presence',{event:'sync'},sync).subscribe(async st=>{
-    if(st==='SUBSCRIBED'){await ch.track({n:name,t:Date.now()});$('#rc').textContent=room;$('#share').style.display='block';view()}
-    else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')$('#err').textContent='Sem conexão com o servidor. Abra pelo link publicado (GitHub Pages).';
+    if(st==='SUBSCRIBED'){connecting=false;await ch.track({n:name,t:Date.now()});$('#rc').textContent=room;$('#share').style.display='block';view()}
+    else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT'){connecting=false;$('#err').textContent='Sem conexão com o servidor. Abra pelo link publicado (GitHub Pages).';}
   });
   setInterval(tick,33);setInterval(()=>{mine.id=me;host?IN[me]=mine:ch&&ch.send({type:'broadcast',event:'in',payload:mine})},50);
   requestAnimationFrame(draw);
@@ -170,14 +171,14 @@ function tick(){
   const n=alive();if(tot>1?n.length<=1:n.length===0)finish(n.length?[n[0]]:null);else sendS();
 }
 // --- siga a ordem ---
-function chefNext(){H.round++;H.seq.push(Math.random()*4|0);H.ok=[];H.dl=Date.now()+H.seq.length*650+600+3500+H.seq.length*900;pub('show',{seq:H.seq,r:H.round});H.msg='Rodada '+H.round}
+function chefNext(){H.round++;H.seq.push(Math.random()*4|0);H.ok=[];const pace=Math.max(300,650-H.round*18);H.dl=Date.now()+H.seq.length*pace+600+3500+H.seq.length*900;pub('show',{seq:H.seq,r:H.round});H.msg='Rodada '+H.round}
 function chefTick(tot){
   const pend=alive().filter(k=>!H.ok.includes(k));
   if(pend.length&&Date.now()<H.dl)return;
   pend.forEach(k=>P[k].al=0);
   const n=alive();
   if(tot>1?n.length<=1:n.length===0){finish(n.length?[n[0]]:null);return}
-  if(H.round>=15){finish(n);return}
+  if(H.round>=20){finish(n);return}
   H.dl=Infinity;H.msg='Passou! Próxima…';sendS();setTimeout(()=>{if(H.ph==='play'){chefNext();sendS()}},1500);
 }
 
@@ -196,8 +197,8 @@ function beep(f){if(!ac)return;const o=ac.createOscillator(),gn=ac.createGain();
 const pads=$('#pads');PC.forEach((c,i)=>{const b=document.createElement('button');b.className='pad';b.style.background='radial-gradient(circle at 28% 22%,rgba(255,255,255,.55),rgba(255,255,255,0) 42%),'+c;b.onpointerdown=e=>{e.preventDefault();tap(i)};pads.append(b)});
 function flash(i){const b=pads.children[i];b.classList.add('lit');beep(260+i*130);setTimeout(()=>b.classList.remove('lit'),350)}
 function chefShow(p){CH={seq:p.seq,i:0,in:false};setTimeout(()=>{S.msg='Memorize…';view()},0);
-  p.seq.forEach((c,k)=>setTimeout(()=>flash(c),600+k*650));
-  setTimeout(()=>{CH.in=true;S.msg='SUA VEZ!';view()},600+p.seq.length*650)}
+  const pace=Math.max(300,650-(p.r||1)*18);p.seq.forEach((c,k)=>setTimeout(()=>flash(c),600+k*pace));
+  setTimeout(()=>{CH.in=true;S.msg='SUA VEZ!';view()},600+p.seq.length*pace)}
 function tap(i){const a=P[me]&&P[me].al;if(!CH.in||!a)return;flash(i);
   if(i!==CH.seq[CH.i]){CH.in=false;S.msg='❌ Errou!';view();if(host)on('bad',{id:me});else ch.send({type:'broadcast',event:'bad',payload:{id:me}})}
   else{CH.i++;if(CH.i===CH.seq.length){CH.in=false;S.msg='✅ Boa!';view();if(host)on('ok',{id:me});else ch.send({type:'broadcast',event:'ok',payload:{id:me}})}}}
@@ -211,7 +212,7 @@ cv.ontouchmove=e=>{if(!o)return;const t=e.touches[0];mine.x=Math.max(-1,Math.min
 cv.ontouchend=()=>{o=null;mine.x=mine.y=0};
 const sh=v=>e=>{e.preventDefault();mine.s=v};
 $('#shove').ontouchstart=sh(1);$('#shove').ontouchend=sh(0);$('#shove').onmousedown=sh(1);$('#shove').onmouseup=sh(0);
-$('#share').onclick=()=>{const u=location.href;navigator.share?navigator.share({title:'QUINTAL',text:'Bora jogar! Sala '+room,url:u}):navigator.clipboard.writeText(u)};
+$('#share').onclick=async()=>{const u=location.href;try{if(navigator.share)await navigator.share({title:'QUINTAL',text:'Bora jogar! Sala '+room,url:u});else{await navigator.clipboard.writeText(u);$('#share').textContent='Link copiado!';setTimeout(()=>$('#share').textContent='Chamar amigos',1800)}}catch(e){$('#share').textContent='Sala: '+room;setTimeout(()=>$('#share').textContent='Chamar amigos',2200)}};
 
 // ---------- telas ----------
 const esc=t=>String(t).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
