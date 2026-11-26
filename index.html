@@ -62,6 +62,7 @@ button.pk{background:linear-gradient(180deg,#ff946f,var(--papaya));color:#fff;te
 #net{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:4;display:none;padding:6px 12px;border:2px solid var(--ink);border-radius:20px;background:var(--cream);color:var(--ink);font-size:12px;white-space:nowrap;box-shadow:0 3px 0 var(--ink)}
 #net.off{background:#ffd0c4;color:#8d281f}
 #leave{position:fixed;left:10px;top:calc(10px + env(safe-area-inset-top,0px));z-index:4;display:none;padding:5px 10px;border-radius:13px;font-size:13px;background:var(--cream);box-shadow:0 4px 0 var(--ink)}
+#retry{position:fixed;left:50%;top:calc(52px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:5;display:none;padding:7px 16px;border-radius:14px;font-size:14px;background:var(--mango);box-shadow:0 4px 0 var(--ink)}
 #stick{position:fixed;left:18px;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:3;width:128px;height:128px;border:4px solid rgba(42,27,61,.8);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.24),rgba(0,0,0,.18));display:none;touch-action:none;box-shadow:inset 0 0 0 5px rgba(255,255,255,.12)}
 #stick:after{content:"";position:absolute;inset:15px;border:2px dashed rgba(255,255,255,.25);border-radius:50%;pointer-events:none}
 #nub{position:absolute;left:50%;top:50%;width:54px;height:54px;transform:translate(-50%,-50%);border:4px solid var(--ink);border-radius:50%;background:linear-gradient(145deg,#fff6e5,#ffc93c);box-shadow:0 5px 0 var(--ink);pointer-events:none}
@@ -73,7 +74,7 @@ button.pk{background:linear-gradient(180deg,#ff946f,var(--papaya));color:#fff;te
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="hud"></div><div id="msg"></div>
-<div id="net" aria-live="polite">● Desconectado</div><button id="leave" type="button">SAIR</button>
+<div id="net" aria-live="polite">● Desconectado</div><button id="leave" type="button">SAIR</button><button id="retry" type="button">REENTRAR</button>
 <div id="stick" aria-label="Analógico virtual"><div id="nub"></div></div>
 <button id="shove">EMPURRA</button>
 <div id="pads"></div>
@@ -147,11 +148,11 @@ function start(){
   if(st==='SUBSCRIBED'){
    if(ch!==channel)return;connecting=false;
    try{await channel.track({n:name,t:Date.now()})}catch(e){}
-   $('#rc').textContent=room;$('#share').style.display='block';$('#leave').style.display='block';$('#net').style.display='block';
+   $('#rc').textContent=room;$('#share').style.display='block';$('#leave').style.display='block';$('#retry').style.display='none';$('#net').style.display='block';
    setNet(true,'Conectado');$('#err').textContent='';$('#new').disabled=$('#join').disabled=false;startLoops();view();
   }else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT'||st==='CLOSED'){
    if(ch===channel){ch=null;connecting=false;$('#net').style.display='block';setNet(false,'Reconecte');$('#err').textContent='A conexão caiu. Toque em “Entrar” para tentar novamente.';
-    $('#new').disabled=$('#join').disabled=false;$('#leave').style.display='none';$('#share').style.display='none';try{sb.removeChannel(channel)}catch(e){}}
+    $('#new').disabled=$('#join').disabled=false;$('#leave').style.display='block';$('#retry').style.display='block';$('#share').style.display='none';try{sb.removeChannel(channel)}catch(e){}}
   }
  });
 }
@@ -278,7 +279,7 @@ shove.addEventListener('pointerdown',e=>{e.preventDefault();mine.s=1;try{shove.s
 shove.addEventListener('pointerup',()=>mine.s=0);shove.addEventListener('pointercancel',()=>mine.s=0);
 window.addEventListener('blur',()=>{mine.s=0;resetStick();Object.keys(keys).forEach(k=>keys[k]=0)});
 window.addEventListener('pointerup',()=>{mine.s=0});
-$('#leave').onclick=leaveRoom;
+$('#leave').onclick=leaveRoom;$('#retry').onclick=()=>{if(!ch&&!connecting)start()};
 function leaveRoom(){
  const old=ch;ch=null;connecting=false;host=false;hostId='';N={};P={};IN={};Wn={};S={ph:'lobby',g:'sumo',R:300,T:'',msg:'',w:{},p:{}};
  H={ph:'lobby',g:'sumo',R:300,T:[],TT:[],seq:[],round:0,ok:[],dl:0,nx:0,t:0,endAt:0,msg:'',transitioning:false,lastTick:0,lastSnapshot:0};
@@ -286,17 +287,17 @@ function leaveRoom(){
  if(tickTimer)clearInterval(tickTimer);if(inputTimer)clearInterval(inputTimer);tickTimer=inputTimer=null;
  if(rafId)cancelAnimationFrame(rafId);rafId=0;drawStarted=false;if(sb&&old){try{sb.removeChannel(old)}catch(e){}}
  $('#menu').classList.add('on');$('#lobby').classList.remove('on');cv.style.display='none';$('#hud').style.display='none';$('#msg').textContent='';
- $('#shove').style.display='none';$('#pads').style.display='none';stick.style.display='none';$('#share').style.display='none';$('#leave').style.display='none';$('#net').style.display='none';
+ $('#shove').style.display='none';$('#pads').style.display='none';stick.style.display='none';$('#share').style.display='none';$('#leave').style.display='none';$('#retry').style.display='none';$('#net').style.display='none';
  $('#err').textContent='';$('#new').disabled=$('#join').disabled=false;$('#rm').value='';
  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}resetStick();mine.s=0;
 }
 // ---------- telas ----------
 const esc=t=>String(t).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 function view(){
- if(!ch)return;const lob=S.ph==='lobby',active=S.ph==='play',phys=!lob&&S.g!=='chef',chef=!lob&&S.g==='chef';
+ if(!ch)return;const lob=S.ph==='lobby',active=S.ph==='play',playing=active&&!!(P[me]&&P[me].al),phys=!lob&&S.g!=='chef',chef=!lob&&S.g==='chef';
  $('#menu').classList.remove('on');$('#lobby').classList.toggle('on',lob);
- cv.style.display=phys?'block':'none';$('#shove').style.display=phys&&active?'block':'none';stick.style.display=phys&&active?'block':'none';
- $('#pads').style.display=chef&&active?'grid':'none';$('#hud').style.display=lob?'none':'flex';
+ cv.style.display=phys?'block':'none';$('#shove').style.display=phys&&playing?'block':'none';stick.style.display=phys&&playing?'block':'none';
+ $('#pads').style.display=chef&&playing?'grid':'none';$('#hud').style.display=lob?'none':'flex';
  $('#net').style.display='block';$('#leave').style.display='block';$('#share').style.display='block';
  document.body.style.background=lob?'':'#0a5c63';$('#msg').textContent=lob?'':S.msg||'';
  $('#chips').innerHTML=Object.keys(N).map(k=>'<div class="av"><div class="bub" style="background:'+COL[hash(k)%COL.length]+'">'+AV[hash(k)%AV.length]+(k===hostId?'<u>👑</u>':'')+'</div><b>'+esc(N[k])+(k===me?' ✦':'')+'</b><small>'+(P[k]?'⭐ '+(Wn[k]||0):'👀 espectador')+'</small></div>').join('');
